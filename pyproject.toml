@@ -1,19 +1,31 @@
 [project]
 name = "cpsat-repair"
 version = "0.1.0"
-description = "Add your description here"
+description = "LLM-written CP-SAT models with counterexample-guided repair, compared with LLM-written search code"
 readme = "README.md"
 requires-python = ">=3.14"
+license = { text = "MIT" }
+authors = [{ name = "Warda Masood" }]
 dependencies = [
     "matplotlib>=3.7",
     "ortools>=9.10,<10",
     "pandas>=2.0",
-    "pytest>=7.0",
 ]
 
+[project.optional-dependencies]
+dev = ["pytest>=7.0", "ruff"]
+
 [project.scripts]
-cpsat-repair = "cpsat_repair:main"
+cpsr-run = "cpsr.run:main"
+cpsr-report = "cpsr.report:main"
+cpsr-ping = "cpsr.ping:main"
 
 [build-system]
-requires = ["uv_build>=0.13.7,<0.14.0"]
-build-backend = "uv_build"
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["cpsr", "cpsr.families"]
+
+[tool.ruff]
+line-length = 120
