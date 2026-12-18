@@ -3,17 +3,26 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import numbers
 import sys
 import traceback
+from decimal import Decimal
 
 
 def _default(o):
     if isinstance(o, (set, frozenset)):
-        return sorted(o)
-    try:
-        return int(o)          # numpy integers and the like
-    except Exception:
-        return f"<unserialisable {type(o).__name__}>"
+        try:
+            return sorted(o)
+        except TypeError:                         # mixed, mutually incomparable members
+            return sorted(o, key=repr)
+    if isinstance(o, numbers.Integral):           # ints, numpy integers, IntEnum, ...
+        return int(o)                             # exact: there is no fractional part to lose
+    if isinstance(o, (Decimal, numbers.Real)):    # Decimal, Fraction, numpy floats, ...
+        if isinstance(o, Decimal) and o.is_finite() and o == o.to_integral_value():
+            return int(o)                         # integer-like Decimal, converted explicitly
+        return float(o)                           # keep the fractional part; never truncate
+    # Unknown, non-numeric type: leave a clear marker instead of guessing int(o), which truncates.
+    return f"<unserialisable {type(o).__name__}>"
 
 
 def main(prog_path: str, inst_path: str, out_path: str) -> None:
