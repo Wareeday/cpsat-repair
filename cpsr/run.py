@@ -24,7 +24,7 @@ import ortools
 from . import __version__
 from .generate import DEFAULT_PATH, load_instances
 from .llm import BackendError, make_backend
-from .pipeline import Experiment, Settings
+from .pipeline import Experiment, RunsLogError, Settings
 
 
 def main() -> None:
@@ -75,6 +75,8 @@ def main() -> None:
     }, indent=2))
     try:
         Experiment(backend, args.out, settings).run(instances)
+    except RunsLogError as e:
+        sys.exit(f"stopped: {e}")
     except BackendError as e:
         sys.exit(f"\nstopped: {e}\nEverything finished so far is saved. Run the same command again to resume.")
     print(f"finished. Next: python -m cpsr.report --results {args.out}")
