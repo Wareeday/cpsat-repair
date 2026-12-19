@@ -13,13 +13,21 @@ import random
 import time
 from pathlib import Path
 
-from .families import all_families, get_family
-from .families import _cp
+from .families import _cp, all_families, get_family
 
 DEFAULT_PATH = Path(__file__).resolve().parent.parent / "data" / "instances.jsonl"
 
 
+class InvalidGenerationArgument(ValueError):
+    """An out-of-range instance generator option."""
+
+
 def build_instances(per_size: int, families: list[str] | None, time_limit: float, verbose: bool = True) -> list[dict]:
+    if per_size < 1:
+        raise InvalidGenerationArgument("--per-size must be at least 1")
+    if not time_limit > 0:
+        raise InvalidGenerationArgument("--time-limit must be greater than zero")
+
     chosen = [get_family(n) for n in families] if families else all_families()
     _cp.TIME_LIMIT = time_limit
     rows = []
@@ -59,7 +67,10 @@ def main() -> None:
     ap.add_argument("--time-limit", type=float, default=60.0, help="reference solver limit in seconds")
     ap.add_argument("--out", type=Path, default=DEFAULT_PATH)
     args = ap.parse_args()
-    rows = build_instances(args.per_size, args.families.split(",") if args.families else None, args.time_limit)
+    try:
+        rows = build_instances(args.per_size, args.families.split(",") if args.families else None, args.time_limit)
+    except InvalidGenerationArgument as exc:
+        ap.error(str(exc))
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text("".join(json.dumps(r) + "\n" for r in rows))
     print(f"wrote {len(rows)} instances to {args.out}")
