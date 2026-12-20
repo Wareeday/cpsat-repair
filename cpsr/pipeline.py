@@ -42,6 +42,10 @@ class Program:
     code: Optional[str]
 
 
+class RunsLogError(ValueError):
+    """An existing runs log could not be loaded for resume."""
+
+
 class Experiment:
     def __init__(self, backend: Backend, out_dir: Path, settings: Settings):
         self.backend, self.out_dir, self.cfg = backend, out_dir, settings
@@ -52,11 +56,15 @@ class Experiment:
         self.done: set[tuple[str, int, str]] = set()
         self.last: dict[tuple[str, int, str], str] = {}      # for the progress line only
         if self.runs_path.exists():
-            for line in self.runs_path.read_text().splitlines():
-                if line.strip():
+            for line_no, line in enumerate(self.runs_path.read_text().splitlines(), start=1):
+                if not line.strip():
+                    continue
+                try:
                     r = json.loads(line)
-                    self.done.add((r["id"], r["sample"], r["condition"]))
-                    self.last[(r["id"], r["sample"], r["condition"])] = r["status"]
+                except json.JSONDecodeError as e:
+                    raise RunsLogError(f"{self.runs_path}:{line_no}: invalid JSON ({e.msg})") from e
+                self.done.add((r["id"], r["sample"], r["condition"]))
+                self.last[(r["id"], r["sample"], r["condition"])] = r["status"]
 
     # -- model calls ------------------------------------------------------
     def _ask(self, messages: list[dict], sample: int, rnd: int, meta: dict) -> str:

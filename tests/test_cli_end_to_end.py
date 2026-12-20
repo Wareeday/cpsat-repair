@@ -123,3 +123,19 @@ def test_ping(url):
     res = subprocess.run([sys.executable, "-m", "cpsr.ping", "--backend", "openai", "--base-url", url,
                           "--model", "fake"], cwd=ROOT, env=env, capture_output=True, text=True, timeout=60)
     assert res.returncode == 0 and "reply:" in res.stdout
+
+
+@pytest.mark.parametrize("suffix", ["", '\n{"id":"later","sample":0,"condition":"python","status":"ok"}\n'],
+                         ids=["truncated-last-row", "corrupt-middle-row"])
+def test_resume_reports_corrupt_runs_log(tmp_path, suffix):
+    log = tmp_path / "runs.jsonl"
+    original = '{"id":"first","sample":0,"condition":"python","status":"ok"}\n\n{' + suffix
+    log.write_text(original)
+
+    res = cli("--backend", "mock", "--families", "tsp", "--max-size", "1", "--samples", "1",
+              "--out", str(tmp_path))
+
+    assert res.returncode == 1
+    assert f"{log}:3: invalid JSON" in res.stderr
+    assert "Traceback" not in res.stderr
+    assert log.read_text() == original
