@@ -27,6 +27,38 @@ from .llm import BackendError, make_backend
 from .pipeline import Experiment, Settings
 
 
+def _prepare_config(out: Path, config: dict) -> None:
+    """Write the first run's provenance once, before opening any cached results."""
+    path = out / "config.json"
+    hint = "Use a new --out directory."
+    if not path.exists():
+        if any((out / name).exists() for name in ("runs.jsonl", "llm_cache.jsonl")):
+            sys.exit(f"Cannot resume without {path}. {hint}")
+        with path.open("x", encoding="utf-8") as f:
+            json.dump(config, f, indent=2)
+        return
+
+    try:
+        saved = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        sys.exit(f"Cannot read {path}. {hint}")
+    if not isinstance(saved, dict) or not isinstance(saved.get("settings"), dict):
+        sys.exit(f"Invalid {path}. {hint}")
+
+    # Versions describe the original run. Older files recorded only the instance
+    # count and did not store whether seed sending was disabled.
+    saved.setdefault("no_seed", False)
+    saved.setdefault("instance_ids", config["instance_ids"])
+    fields = ("backend", "base_url", "max_tokens", "extra_body", "no_seed", "n_instances", "instance_ids")
+    changed = [key for key in fields if key not in saved or saved[key] != config[key]]
+    previous = saved["settings"]
+    current = config["settings"]
+    changed.extend(f"settings.{key}" for key in sorted(previous.keys() | current.keys())
+                   if key not in previous or key not in current or previous[key] != current[key])
+    if changed:
+        sys.exit(f"Cannot resume with {path}. Changed fields: {', '.join(changed)}. {hint}")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="Run the three conditions on all instances.",
                                  formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__)
@@ -68,11 +100,12 @@ def main() -> None:
     settings = Settings(args.samples, args.temperature, args.repair_rounds, args.timeout,
                         args.mem_mb or None, args.sleep, args.reveal_optimum)
     args.out.mkdir(parents=True, exist_ok=True)
-    (args.out / "config.json").write_text(json.dumps({
+    _prepare_config(args.out, {
         "backend": backend.id, "settings": vars(settings), "n_instances": len(instances),
+        "instance_ids": [i["id"] for i in instances], "no_seed": args.no_seed,
         "max_tokens": args.max_tokens, "extra_body": extra, "base_url": args.base_url,
         "python": platform.python_version(), "ortools": ortools.__version__, "cpsr": __version__,
-    }, indent=2))
+    })
     try:
         Experiment(backend, args.out, settings).run(instances)
     except BackendError as e:
