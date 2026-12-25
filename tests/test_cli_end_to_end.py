@@ -128,12 +128,16 @@ def test_ping(url):
 @pytest.mark.parametrize("suffix", ["", '\n{"id":"later","sample":0,"condition":"python","status":"ok"}\n'],
                          ids=["truncated-last-row", "corrupt-middle-row"])
 def test_resume_reports_corrupt_runs_log(tmp_path, suffix):
+    args = ("--backend", "mock", "--families", "tsp", "--max-size", "1", "--samples", "1",
+            "--out", str(tmp_path))
+    # A real resume has the first run's config.json; without it the CLI
+    # refuses to resume before it ever reads runs.jsonl.
+    assert cli(*args).returncode == 0
     log = tmp_path / "runs.jsonl"
     original = '{"id":"first","sample":0,"condition":"python","status":"ok"}\n\n{' + suffix
     log.write_text(original)
 
-    res = cli("--backend", "mock", "--families", "tsp", "--max-size", "1", "--samples", "1",
-              "--out", str(tmp_path))
+    res = cli(*args)
 
     assert res.returncode == 1
     assert f"{log}:3: invalid JSON" in res.stderr
