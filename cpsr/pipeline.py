@@ -63,8 +63,16 @@ class Experiment:
                     r = json.loads(line)
                 except json.JSONDecodeError as e:
                     raise RunsLogError(f"{self.runs_path}:{line_no}: invalid JSON ({e.msg})") from e
-                self.done.add((r["id"], r["sample"], r["condition"]))
-                self.last[(r["id"], r["sample"], r["condition"])] = r["status"]
+                required = ("id", "sample", "condition", "status")
+                missing = [field for field in required if field not in r]
+                if missing:
+                    names = ", ".join(missing)
+                    raise RunsLogError(
+                        f"{self.runs_path}:{line_no}: missing field(s): {names}"
+                    )
+                key = (r["id"], r["sample"], r["condition"])
+                self.done.add(key)
+                self.last[key] = r["status"]
 
     # -- model calls ------------------------------------------------------
     def _ask(self, messages: list[dict], sample: int, rnd: int, meta: dict) -> str:

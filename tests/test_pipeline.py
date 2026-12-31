@@ -4,7 +4,7 @@ import pytest
 
 from cpsr.generate import build_instances
 from cpsr.llm import MockBackend
-from cpsr.pipeline import CONDITIONS, Experiment, Settings
+from cpsr.pipeline import CONDITIONS, Experiment, RunsLogError, Settings
 
 
 @pytest.fixture(scope="module")
@@ -17,6 +17,12 @@ def run(tmp_path, instances, mode, samples=4):
     exp = Experiment(MockBackend(mode), tmp_path, Settings(samples=samples, timeout=30))
     exp.run(instances)
     return [json.loads(line) for line in (tmp_path / "runs.jsonl").read_text().splitlines()]
+
+def test_resume_reports_missing_runs_fields_with_line_number(tmp_path):
+    runs = tmp_path / "runs.jsonl"
+    runs.write_text('{"id": "x", "condition": "python"}\n')
+    with pytest.raises(RunsLogError, match=r"runs\.jsonl:1: missing field\(s\): sample, status"):
+        Experiment(MockBackend("oracle"), tmp_path, Settings(samples=1))
 
 
 def test_oracle_is_always_correct(tmp_path, instances):
