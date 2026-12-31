@@ -22,6 +22,7 @@ from pathlib import Path
 import ortools
 
 from . import __version__
+from .families import REGISTRY
 from .generate import DEFAULT_PATH, load_instances
 from .llm import BackendError, make_backend
 from .pipeline import Experiment, RunsLogError, Settings
@@ -87,8 +88,12 @@ def main() -> None:
     args = ap.parse_args()
 
     instances = load_instances(args.instances)
-    if args.families:
-        keep = set(args.families.split(","))
+    if args.families is not None:
+        keep = {name.strip() for name in args.families.split(",")}
+        unknown = keep.difference(REGISTRY)
+        if unknown:
+            names = ", ".join(name or "<empty>" for name in sorted(unknown))
+            ap.error(f"--families: unknown family names: {names}. Available: {', '.join(sorted(REGISTRY))}")
         instances = [i for i in instances if i["family"] in keep]
     instances = [i for i in instances if i["size_idx"] <= args.max_size]
     if not instances:

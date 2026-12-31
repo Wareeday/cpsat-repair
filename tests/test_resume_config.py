@@ -20,6 +20,23 @@ def invoke(tmp_path, monkeypatch):
     return main
 
 
+@pytest.mark.parametrize("families", ["tsp,tps", "tps", "tsp,", ""])
+def test_refuse_invalid_family_before_saving_config(invoke, tmp_path, capsys, families):
+    with pytest.raises(SystemExit) as exc:
+        invoke("--families", families)
+    assert exc.value.code == 2
+    message = capsys.readouterr().err
+    assert "--families" in message
+    assert ("tps" if "tps" in families else "empty") in message
+    assert "tsp" in message and "knapsack_conflicts" in message
+    assert not (tmp_path / "config.json").exists()
+
+
+def test_family_whitespace_and_duplicates_keep_the_same_selection(invoke, tmp_path):
+    assert invoke("--families", "tsp,knapsack_conflicts") == 1
+    assert invoke("--families", " tsp , knapsack_conflicts, tsp ") == 2
+
+
 def test_refuse_changed_settings_before_reusing_results(invoke, tmp_path):
     assert invoke() == 1
     config = tmp_path / "config.json"
