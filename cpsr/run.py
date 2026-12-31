@@ -60,6 +60,16 @@ def _prepare_config(out: Path, config: dict) -> None:
         sys.exit(f"Cannot resume with {path}. Changed fields: {', '.join(changed)}. {hint}")
 
 
+def _extra_body(value: str) -> dict:
+    try:
+        body = json.loads(value)
+    except json.JSONDecodeError as exc:
+        raise argparse.ArgumentTypeError(f"expected a JSON object: {exc.msg}") from exc
+    if not isinstance(body, dict):
+        raise argparse.ArgumentTypeError("expected a JSON object")
+    return body
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="Run the three conditions on all instances.",
                                  formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__)
@@ -80,7 +90,7 @@ def main() -> None:
     ap.add_argument("--max-tokens", type=int, default=4096,
                     help="cap on the model's reply length (0 = provider default); reasoning tokens count too")
     ap.add_argument("--no-seed", action="store_true", help="do not send a seed (some providers reject it)")
-    ap.add_argument("--extra-body", default="",
+    ap.add_argument("--extra-body", type=_extra_body,
                     help='extra JSON fields for every request, e.g. \'{"reasoning_effort": "low"}\'')
     ap.add_argument("--sleep", type=float, default=0.0, help="pause after each model call (rate limits)")
     ap.add_argument("--reveal-optimum", action="store_true",
@@ -99,16 +109,15 @@ def main() -> None:
     if not instances:
         sys.exit("no instances selected")
 
-    extra = json.loads(args.extra_body) if args.extra_body else None
     backend = make_backend(args.backend, args.model, args.base_url, args.api_key_env, args.mock_mode,
-                           max_tokens=args.max_tokens, send_seed=not args.no_seed, extra_body=extra)
+                           max_tokens=args.max_tokens, send_seed=not args.no_seed, extra_body=args.extra_body)
     settings = Settings(args.samples, args.temperature, args.repair_rounds, args.timeout,
                         args.mem_mb or None, args.sleep, args.reveal_optimum)
     args.out.mkdir(parents=True, exist_ok=True)
     _prepare_config(args.out, {
         "backend": backend.id, "settings": vars(settings), "n_instances": len(instances),
         "instance_ids": [i["id"] for i in instances], "no_seed": args.no_seed,
-        "max_tokens": args.max_tokens, "extra_body": extra, "base_url": args.base_url,
+        "max_tokens": args.max_tokens, "extra_body": args.extra_body, "base_url": args.base_url,
         "python": platform.python_version(), "ortools": ortools.__version__, "cpsr": __version__,
     })
     try:

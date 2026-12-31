@@ -32,6 +32,22 @@ def test_refuse_invalid_family_before_saving_config(invoke, tmp_path, capsys, fa
     assert not (tmp_path / "config.json").exists()
 
 
+@pytest.mark.parametrize("value", ['{"tag":', "[]", "null", '"text"', ""])
+def test_refuse_invalid_extra_body_before_saving_config(invoke, tmp_path, capsys, value):
+    with pytest.raises(SystemExit) as exc:
+        invoke("--extra-body", value)
+    assert exc.value.code == 2
+    message = capsys.readouterr().err
+    assert "--extra-body" in message and "JSON object" in message
+    assert "Traceback" not in message
+    assert not (tmp_path / "config.json").exists()
+
+
+def test_extra_body_keeps_nested_fields(invoke, tmp_path):
+    assert invoke("--extra-body", '{"options":{"stream":false}}') == 1
+    assert json.loads((tmp_path / "config.json").read_text())["extra_body"] == {"options": {"stream": False}}
+
+
 def test_family_whitespace_and_duplicates_keep_the_same_selection(invoke, tmp_path):
     assert invoke("--families", "tsp,knapsack_conflicts") == 1
     assert invoke("--families", " tsp , knapsack_conflicts, tsp ") == 2
